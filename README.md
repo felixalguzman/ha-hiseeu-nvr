@@ -36,6 +36,14 @@ A rotating check opens **one main stream per minute** over RTSP/TCP. With six ca
 
 Two consecutive failed polls or video checks create a Home Assistant persistent notification. A successful check clears the corresponding alert. These are in-app alerts. For phone alerts, create an automation using the relevant stream or HDD problem entity. History follows your Home Assistant Recorder settings.
 
+### Recording and alarms (1.1)
+
+Each channel reports recording state, recording bitrate, frame rate, recording problem, schedule, audio recording setting, quota and alarm status. The schedule attributes preserve the day numbers and active periods returned by the recorder. The integration only classifies a schedule as continuous when all seven regular days cover the entire day in normal recording mode. It does not change schedules.
+
+Two consecutive polls showing a stopped continuous recording or an active recording with zero bitrate trigger a persistent notification. A positive active bitrate clears it. A stopped custom schedule shows an unknown problem state because the recorder may be intentionally idle. These samples do not verify that playback is intact.
+
+Motion, tamper and video-loss flags indicate **detector settings**. Use ONVIF for live events. Alarm, cloud registration and storage policy codes are raw firmware values. Cloud account details and pairing codes are excluded. Other recorder entities include estimated retention, clock sync, NTP and cloud enablement. Support varies by firmware. Missing optional data appears as unknown.
+
 ### Storage
 
 HDD status decodes the recorder's operating codes. Running means the recorder reports the disk in use. It does not certify drive health. The problem indicator covers no disk, unformatted, abnormal or unmounted states. Transitional states can be unknown. Capacity is aggregated across local disks, interpreting firmware units as MiB. The HDD status attributes show each slot. SMART attributes, surface tests, disk formatting and recording deletion are outside this integration.
@@ -44,7 +52,7 @@ HDD status decodes the recorder's operating codes. Running means the recorder re
 
 Under **Settings → Devices & services → Hiseeu NVR → Configure**, choose a channel. Edit either stream's codec, configured bitrate limit, frame rate or keyframe interval. Review the changes and tick **Apply**. The integration checks for stale settings before writing and reads the channel back afterward. If verification fails, check the recorder before retrying. There is no automatic rollback.
 
-Editing a stream affects all viewers and can briefly interrupt recording. Save your previous values first. Resolution is read-only because some firmware advertises a different resolution from the active stream. Codec changes may require reloading ONVIF.
+Use matching codecs on the two streams. Some firmware applies the preview codec to both streams and reports stale settings. Check actual playback after a change. Editing a stream affects all viewers and can briefly interrupt recording. Save your previous values first. Resolution is read-only because some firmware advertises a different resolution from the active stream. Codec changes may require reloading ONVIF.
 
 ## Development
 

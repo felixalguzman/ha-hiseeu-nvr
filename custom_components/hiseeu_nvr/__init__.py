@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt
 
 from .api import AuthenticationError, Client, RecorderError
+from .monitoring import recording_problem, telemetry
 
 DOMAIN = "hiseeu_nvr"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
@@ -77,6 +78,11 @@ class Recorder(DataUpdateCoordinator):
                 values = await self.hass.async_add_executor_job(
                     self.client.snapshot, self.ids, full
                 )
+                values.update(
+                    await self.hass.async_add_executor_job(
+                        telemetry, self.client, self.ids, full
+                    )
+                )
             except AuthenticationError as e:
                 raise ConfigEntryAuthFailed from e
             except (RecorderError, KeyError, ValueError, TypeError) as e:
@@ -88,7 +94,20 @@ class Recorder(DataUpdateCoordinator):
                 raise UpdateFailed("Unable to poll the recorder") from e
             self.check("connection", True, "")
             self.cycle += 1
+            merged = {**(self.data or {}), **values}
             for n in self.ids:
+                row = values["activity"][n]
+                issue = recording_problem(row, merged["plans"][n].get("schedule"))
+                row["record_problem"] = issue
+                if issue is None:
+                    if self.failures[f"record_{n}"] < 2:
+                        self.failures[f"record_{n}"] = 0
+                else:
+                    self.check(
+                        f"record_{n}",
+                        not issue,
+                        f"Channel {n} reported stopped continuous recording or zero recording bitrate on two consecutive polls. Check playback on the recorder.",
+                    )
                 online = values["channels"].get(n, {}).get("online", False)
                 self.check(
                     f"offline_{n}",
@@ -97,7 +116,7 @@ class Recorder(DataUpdateCoordinator):
                 )
                 if not online:
                     self.results.pop(n, None)
-            return {**(self.data or {}), **values}
+            return merged
 
     async def test(self, n):
         async with self.probe_lock:

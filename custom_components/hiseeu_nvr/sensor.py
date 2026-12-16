@@ -30,6 +30,10 @@ def drive_state(statuses):
 
 
 SUMMARY = [
+    ("retention", "Estimated retention", "calendar-clock", "d"),
+    ("cloud_code", "Cloud registration code", "cloud-outline", None),
+    ("cloud_error", "Cloud error code", "cloud-alert", None),
+    ("storage_policy", "Storage policy code", "database-cog", None),
     ("drive", "HDD status", "harddisk", None),
     ("total", "HDD capacity", "database", "MiB"),
     ("remaining", "HDD available", "database-outline", "MiB"),
@@ -41,6 +45,12 @@ SUMMARY = [
     ("zone", "Time zone", "earth-clock", None),
 ]
 CAMERA = [
+    ("record_fps", "Recording frame rate", "filmstrip", "fps"),
+    ("record_rate", "Recording bitrate", "speedometer", "kbit/s"),
+    ("schedule", "Recording schedule", "calendar-clock", None),
+    ("quota", "Recording quota", "database", None),
+    ("alarm_code", "Alarm status code", "alarm-light", None),
+    ("preview_codec", "Preview codec", "video-outline", None),
     ("poe", "PoE status code", "ethernet", None),
     ("latency", "Main stream startup", "timer-outline", "s"),
     ("tested", "Last stream check", "clock-check", None),
@@ -81,6 +91,10 @@ class Reading(Entity, SensorEntity):
             return sum(d["online"] for d in data["channels"].values())
         if self.n is None:
             return data[self.key]
+        for section in ("activity", "plans"):
+            metrics = data[section].get(self.n, {})
+            if self.key in metrics:
+                return metrics[self.key]
         if self.key == "poe":
             return self.channel.get("poe")
         if self.key in ("tested", "latency", "misses"):
@@ -92,6 +106,15 @@ class Reading(Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         d = self.coordinator.data
+        if self.key == "schedule":
+            return {"days": d["plans"][self.n].get("periods", {})}
+        if self.key == "quota":
+            return {"picture_quota": d["plans"][self.n].get("picture_quota")}
+        if self.key == "record_rate":
+            return {
+                k: d["activity"][self.n].get(k)
+                for k in ("diagnosis", "record_type", "width", "height")
+            }
         if self.key == "drive":
             return {
                 "slots": {

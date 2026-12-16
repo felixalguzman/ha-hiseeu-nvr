@@ -180,6 +180,16 @@ class Options(config_entries.OptionsFlow):
             self.new = {**self.orig, **self.fields(user_input)}
             if self.new == self.orig:
                 return self.finish()
+            if self.new["main_codec"] != self.new["preview_codec"]:
+                return self.async_show_form(
+                    step_id="encoder",
+                    data_schema=self.fields,
+                    errors={"base": "mixed_codecs"},
+                    description_placeholders={
+                        "channel": str(self.n),
+                        "resolution": self.orig["main_resolution"],
+                    },
+                )
             return await self.async_step_confirm()
         return self.async_show_form(
             step_id="encoder",

@@ -77,6 +77,9 @@
     "abort": {
       "unavailable": "Cannot access this channel or its settings.",
       "unverified": "Could not verify this change. Check the recorder before retrying."
+    },
+    "error": {
+      "mixed_codecs": "Use the same codec for both streams. Some recorders silently apply the preview codec to the main stream."
     }
   }
 }

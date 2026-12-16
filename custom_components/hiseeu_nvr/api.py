@@ -111,6 +111,8 @@ class Client:
         current = self.video(n)
         if current.get("ID") != n or settings(current) != original:
             raise RecorderError("Settings changed. Reopen the form")
+        if new["main_codec"] != new["preview_codec"]:
+            raise RecorderError("Firmware may apply one codec to both streams")
         updated = deepcopy(current)
         for row in updated["VideoStreamInfos"]:
             if row["ID"] not in (0, 1):

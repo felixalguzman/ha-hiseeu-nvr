@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import probatio as vol
 import pytest
+from probatio import to_field_list as convert
+
 from custom_components.hiseeu_nvr import Recorder
 from custom_components.hiseeu_nvr.api import (
     AuthenticationError,
@@ -12,7 +14,6 @@ from custom_components.hiseeu_nvr.api import (
     settings,
 )
 from custom_components.hiseeu_nvr.config_flow import schema
-from probatio import to_field_list as convert
 
 
 @pytest.fixture
@@ -46,10 +47,13 @@ def video():
 def test_edit_preserves_unrelated_fields(client, video):
     client.request = MagicMock(return_value=deepcopy(video))
     old = settings(video)
-    client.change(1, old, dict(old, preview_codec="H.264", main_interval=30))
+    client.change(
+        1, old, dict(old, main_codec="H.264", preview_codec="H.264", main_interval=30)
+    )
     written = client.request.call_args.args[1]
     video["VideoStreamInfos"][0]["VideoEncodeInfo"]["IFrameInterval"] = 30
     video["VideoStreamInfos"][1]["VideoEncodeInfo"]["EncodeFormat"] = 1
+    video["VideoStreamInfos"][0]["VideoEncodeInfo"]["EncodeFormat"] = 1
     assert written == video
 
 
@@ -132,3 +136,73 @@ def test_drive_states():
     assert drive_state({"1": 3}) == "Running"
     assert drive_state({"1": 3, "2": 5}) == "Abnormal"
     assert drive_state({"1": 99}) == "Unrecognized"
+
+
+def test_no_mixed_codecs(client, video):
+    client.request = MagicMock(return_value=video)
+    original = settings(video)
+    with pytest.raises(RecorderError):
+        client.change(1, original, dict(original, preview_codec="H.264"))
+    assert client.request.call_count == 1
+
+
+def test_schedule_gaps():
+    from custom_components.hiseeu_nvr.monitoring import parse_schedule
+
+    days = [
+        {
+            "ID": i,
+            "TimeSectionInfos": [
+                {"Begin": "00:00:00", "End": "24:00:00", "ArmingType": 0}
+            ],
+        }
+        for i in range(1, 8)
+    ]
+    plan = {"Enabled": 1, "WeekPlan": {"Days": days}}
+    assert parse_schedule(plan)["schedule"] == "Continuous"
+    days[0]["TimeSectionInfos"][0]["Begin"] = "01:00:00"
+    assert parse_schedule(plan)["schedule"] == "Custom"
+    plan["Enabled"] = 0
+    assert parse_schedule(plan)["schedule"] == "Disabled"
+    assert parse_schedule({})["schedule"] is None
+
+
+@pytest.mark.parametrize(
+    ("state", "rate", "schedule", "expected"),
+    [
+        (1, 0, "Continuous", True),
+        (0, 0, "Continuous", True),
+        (0, 0, "Custom", None),
+        (1, 1200, "Custom", False),
+        (None, None, "Continuous", None),
+    ],
+)
+def test_recording_alerts(state, rate, schedule, expected):
+    from custom_components.hiseeu_nvr.monitoring import recording, recording_problem
+
+    assert (
+        recording_problem(recording({"RecordStatus": state, "BitRate": rate}), schedule)
+        is expected
+    )
+
+
+def test_optional_endpoints_and_privacy(client):
+    from custom_components.hiseeu_nvr.monitoring import telemetry
+
+    def read(path):
+        if path == "Network/Cloud":
+            return {"Enabled": 1, "ActiveCode": "private", "UserName": "private"}
+        if path == "Channels/System/AlarmStatus":
+            return {
+                "Statuses": [
+                    {"ID": 8, "TemperDetectionStatus": 0, "VideoLossDetectionStatus": 1}
+                ]
+            }
+        raise RecorderError()
+
+    client.request = read
+    result = telemetry(client, [8], True)
+    assert "private" not in str(result)
+    assert result["cloud_enabled"] and result["activity"][8]["loss_enabled"]
+    assert result["activity"][8]["tamper_enabled"] is False
+    assert result["activity"][8]["recording"] is None

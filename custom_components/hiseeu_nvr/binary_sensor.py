@@ -10,6 +10,28 @@ async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
     add(
         [
+            Flag(r, None, key, label, icon)
+            for key, label, icon in [
+                ("ntp", "NTP enabled", "clock"),
+                ("sync", "Camera time sync", "clock-check"),
+                ("cloud_enabled", "Cloud enabled", "cloud"),
+            ]
+        ]
+        + [
+            Flag(r, n, key, label, icon)
+            for n in r.ids
+            for key, label, icon in [
+                ("recording", "Recording", "record-rec"),
+                ("audio", "Audio recording enabled", "microphone"),
+                ("motion_enabled", "Motion detection enabled", "motion-sensor"),
+                ("tamper_enabled", "Tamper detection enabled", "shield"),
+                ("loss_enabled", "Video loss detection enabled", "video-off"),
+                ("record_problem", "Recording problem", "alert-circle"),
+            ]
+        ]
+    )
+    add(
+        [
             DriveFault(r, None, "disk_fault", "HDD problem", "harddisk"),
             Health(r, None, "connected", "Recorder reachable", "server-network"),
         ]
@@ -53,3 +75,20 @@ class DriveFault(Entity, BinarySensorEntity):
         if codes.issubset({3, 4}):
             return False
         return None
+
+
+class Flag(Entity, BinarySensorEntity):
+    @property
+    def device_class(self):
+        if self.key == "record_problem":
+            return BinarySensorDeviceClass.PROBLEM
+        return None
+
+    @property
+    def is_on(self):
+        data = self.coordinator.data
+        if self.n is None:
+            return data.get(self.key)
+        if self.key == "audio":
+            return data["plans"][self.n].get(self.key)
+        return data["activity"][self.n].get(self.key)
