@@ -128,6 +128,9 @@ class Client:
         if current != updated:
             self.request(f"Channels/{n}/Media/Video", updated)
 
+    def preview_url(self, n):
+        return f"{self._rtsp}/c{n}/s1/live"
+
     def replay_url(self, n, start, end):
         """Use the configured host, never a destination from the index."""
         return self._rtsp.removesuffix("/unicast") + f"/c{n}/b{start}/e{end}/replay/s0/"

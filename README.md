@@ -44,6 +44,16 @@ Two consecutive polls showing a stopped continuous recording or an active record
 
 Motion, tamper and video-loss flags indicate **detector settings**. Use ONVIF for live events. Alarm, cloud registration and storage policy codes are raw firmware values. Cloud account details and pairing codes are excluded. Other recorder entities include estimated retention, clock sync, NTP and cloud enablement. Support varies by firmware. Missing optional data appears as unknown.
 
+### Person detection (1.3)
+
+Each channel has a **Person detected** event entity. Select it in an HA automation and use the event trigger for `person_detected`. The state is the time HA received the event. A new detection updates that timestamp. Avoid triggering on an entity becoming available after startup. No phone notifications are enabled automatically.
+
+By default, HA queries one channel every two seconds for the recorder’s **pedestrian** tags. A six-channel sweep takes at least 12 seconds. The recorder can take additional time to publish a tag. Generic motion, intrusion, and line-crossing flags alone never trigger a person event. The integration checks three minutes of recent history, skips old entries at startup, and deduplicates intervals. Network outages or long indexing delays can result in missed events. An empty index cannot distinguish an inactive detection rule from a quiet camera. Enable pedestrian analytics on the NVR first.
+
+For channels without usable tags, choose **Configure → Local person detection** and select those channels. This reloads the integration. The first use installs the optional ncnn runtime and downloads the [NanoDet-M weights](https://github.com/nihui/ncnn-assets/tree/master/models) with SHA-256 verification. The files are cached under the HA configuration directory. This requires a compatible ncnn wheel and enough CPU, memory, and NVR stream slots. Each selected camera uses one extra RTSP preview connection. Local processing samples about once per second. It requires two scores of at least 0.50 within 2.5 seconds and rearms after 15 seconds without a positive sample. Frames stay on the LAN. Small, distant or briefly visible people may be missed. A model can misclassify objects. Deselect a channel to revert to the recorder index.
+
+**Media → Hiseeu recordings → channel → day → People** links to footage around each detection. Native playback uses the NVR target index. For local detection, HA Recorder must retain the event entity’s history and the NVR must still have the video. Local events do not write tags to the NVR. The detection source is available in the entity’s `detection_source` attribute.
+
 ### Recording gaps and playback (1.2)
 
 Rename a channel device in Home Assistant to use its custom name in the Media Browser, new alerts, and encoder settings. This does not write to the camera or change the on-screen label.

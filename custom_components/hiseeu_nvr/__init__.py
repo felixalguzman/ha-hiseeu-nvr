@@ -18,7 +18,7 @@ from .archive import audit
 from .monitoring import recording_problem, telemetry
 
 DOMAIN = "hiseeu_nvr"
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT]
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -200,6 +200,13 @@ async def async_setup_entry(hass, entry):
     recorder = Recorder(hass, entry)
     entry.runtime_data = recorder
     await recorder.async_config_entry_first_refresh()
+    local = entry.options.get("local_people", [])
+
+    async def options_changed(hass, updated):
+        if updated.options.get("local_people", []) != local:
+            hass.config_entries.async_schedule_reload(updated.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(options_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(
         async_track_time_interval(hass, recorder.tick, timedelta(seconds=60))

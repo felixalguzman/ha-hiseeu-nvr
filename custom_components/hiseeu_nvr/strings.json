@@ -49,6 +49,7 @@
         "description": "Test one main stream per minute in rotation. Choose a channel to review its encoder settings.",
         "data": {
           "monitor": "Automatically check video playback",
+          "local_people": "Local person detection instead of NVR tags (downloads NanoDet, uses one preview stream per camera)",
           "channel": "Edit video settings"
         }
       },

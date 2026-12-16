@@ -127,6 +127,7 @@ class Options(config_entries.OptionsFlow):
             return self.async_abort(reason="unavailable")
         self.r = self.config_entry.runtime_data
         if user_input:
+            self.local_channels = user_input.get("local_people", [])
             self.monitor = user_input["monitor"]
             self.n = int(user_input["channel"])
             if not self.n:
@@ -160,6 +161,18 @@ class Options(config_entries.OptionsFlow):
                         "monitor",
                         default=self.config_entry.options.get("monitor", True),
                     ): bool,
+                    vol.Optional(
+                        "local_people",
+                        default=self.config_entry.options.get("local_people", []),
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            multiple=True,
+                            options=[
+                                {"value": str(n), "label": self.r.channel_label(n)}
+                                for n in self.r.ids
+                            ],
+                        )
+                    ),
                     vol.Required("channel", default="0"): vol.In(choices),
                 }
             ),
@@ -172,7 +185,12 @@ class Options(config_entries.OptionsFlow):
                 self.r.check(f"stream_{n}", True, "")
             self.r.async_update_listeners()
         return self.async_create_entry(
-            title="", data={**self.config_entry.options, "monitor": self.monitor}
+            title="",
+            data={
+                **self.config_entry.options,
+                "monitor": self.monitor,
+                "local_people": self.local_channels,
+            },
         )
 
     async def async_step_encoder(self, user_input=None):

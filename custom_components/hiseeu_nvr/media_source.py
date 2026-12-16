@@ -12,12 +12,47 @@ from homeassistant.components.media_source import (
     Unresolvable,
 )
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt
 
 from . import DOMAIN
 from .api import RecorderError
 from .archive import FILTERS, clip_args, spans
+from .people import person_clips
 from .playback import BASE, recorder
+
+
+async def local_clips(hass, r, n, start, end):
+    """Map recorded local HA event timestamps to NVR playback windows."""
+    if "recorder" not in hass.config.components:
+        return []
+    from homeassistant.components.recorder import get_instance, history
+
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "event", DOMAIN, f"{r.info['uid']}_{n}_person_detected"
+    )
+    if not entity_id:
+        return []
+
+    def query():
+        states = history.get_significant_states(
+            hass,
+            dt.utc_from_timestamp(start),
+            dt.utc_from_timestamp(end + 1),
+            [entity_id],
+            include_start_time_state=False,
+            significant_changes_only=False,
+        )
+        times = set()
+        for state in states.get(entity_id, []):
+            if state.attributes.get("detection_source") != "local":
+                continue
+            stamp = dt.parse_datetime(state.state)
+            if stamp and start <= stamp.timestamp() <= end:
+                times.add(int(stamp.timestamp()))
+        return [(max(start, t - 5), min(end, t + 15)) for t in sorted(times)]
+
+    return await get_instance(hass).async_add_executor_job(query)
 
 
 async def async_get_media_source(hass):
@@ -118,17 +153,25 @@ class Archive(MediaSource):
         root.title += f" · {day}"
 
         async def read(a, b, mask):
+            if mask == "people" and str(n) in r.config_entry.options.get(
+                "local_people", []
+            ):
+                return await local_clips(self.hass, r, n, a, b)
             async with r.lock:
+                if mask == "people":
+                    return await self.hass.async_add_executor_job(
+                        person_clips, r.client, n, a, b
+                    )
                 return await self.hass.async_add_executor_job(
                     spans, r.client, n, a, b, mask
                 )
 
         if len(parts) == 1:
-            for mask, label in FILTERS.items():
+            for mask, label in {**FILTERS, "people": "People"}.items():
                 root.children.append(node(f"{path}/{mask}", label))
             return root
-        mask = int(parts[1])
-        root.title += f" · {FILTERS[mask]}"
+        mask = "people" if parts[1] == "people" else int(parts[1])
+        root.title += " · People" if mask == "people" else f" · {FILTERS[mask]}"
         if len(parts) == 2:
             intervals = await read(start, end, mask)
             for a in reversed(range(start, end, 3600)):
