@@ -1,0 +1,19 @@
+{
+  "domain": "hiseeu_nvr",
+  "name": "Hiseeu NVR",
+  "version": "1.0.0",
+  "config_flow": true,
+  "codeowners": [
+    "@felixalguzman"
+  ],
+  "dependencies": [
+    "persistent_notification",
+    "stream"
+  ],
+  "documentation": "https://github.com/felixalguzman/ha-hiseeu-nvr",
+  "iot_class": "local_polling",
+  "requirements": [
+    "requests==2.34.2"
+  ],
+  "issue_tracker": "https://github.com/felixalguzman/ha-hiseeu-nvr/issues"
+}

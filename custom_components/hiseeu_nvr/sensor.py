@@ -1,0 +1,106 @@
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+
+from .entity import Entity
+
+DRIVE_STATES = {
+    0: "Free",
+    1: "Unformatted",
+    2: "Formatting",
+    3: "Running",
+    4: "Hibernating",
+    5: "Abnormal",
+    6: "Changing group",
+    7: "Unmounted",
+}
+
+
+def drive_state(statuses):
+    if not statuses:
+        return "No disk"
+    states = set(statuses.values())
+    if 5 in states:
+        return "Abnormal"
+    if len(states) > 1:
+        return "Mixed"
+    return DRIVE_STATES.get(next(iter(states)), "Unrecognized")
+
+
+SUMMARY = [
+    ("drive", "HDD status", "harddisk", None),
+    ("total", "HDD capacity", "database", "MiB"),
+    ("remaining", "HDD available", "database-outline", "MiB"),
+    ("used", "HDD used", "database-check", "MiB"),
+    ("online", "Cameras online", "cctv", None),
+    ("free", "Disk free", "harddisk", "%"),
+    ("disks", "Disk count", "database", None),
+    ("clock", "Clock offset", "clock-outline", "s"),
+    ("zone", "Time zone", "earth-clock", None),
+]
+CAMERA = [
+    ("poe", "PoE status code", "ethernet", None),
+    ("latency", "Main stream startup", "timer-outline", "s"),
+    ("tested", "Last stream check", "clock-check", None),
+    ("misses", "Consecutive failures", "alert-outline", None),
+    ("main_bitrate", "Main bitrate limit", "speedometer", "kbit/s"),
+    ("preview_bitrate", "Preview bitrate limit", "speedometer", "kbit/s"),
+    ("main_codec", "Main codec", "video", None),
+    ("main_resolution", "Main resolution", "aspect-ratio", None),
+    ("main_fps", "Configured frame rate", "filmstrip", "fps"),
+]
+
+
+async def async_setup_entry(hass, entry, add):
+    r = entry.runtime_data
+    add(
+        [Reading(r, None, *spec) for spec in SUMMARY]
+        + [Reading(r, n, *spec) for n in r.ids for spec in CAMERA]
+    )
+
+
+class Reading(Entity, SensorEntity):
+    def __init__(self, r, n, key, label, icon, unit):
+        super().__init__(r, n, key, label, icon)
+        self._attr_native_unit_of_measurement = unit
+        if key == "tested":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        if key in {"latency", "free", "clock", "online"}:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self):
+        data = self.coordinator.data
+        if self.key == "drive":
+            return drive_state(data["drive_status"])
+        if self.key == "used":
+            return data["total"] - data["remaining"]
+        if self.key == "online":
+            return sum(d["online"] for d in data["channels"].values())
+        if self.n is None:
+            return data[self.key]
+        if self.key == "poe":
+            return self.channel.get("poe")
+        if self.key in ("tested", "latency", "misses"):
+            return self.result.get(self.key)
+        if self.channel.get("online"):
+            return data["video"].get(self.n, {}).get(self.key)
+        return None
+
+    @property
+    def extra_state_attributes(self):
+        d = self.coordinator.data
+        if self.key == "drive":
+            return {
+                "slots": {
+                    k: DRIVE_STATES.get(v, "Unrecognized")
+                    for k, v in d["drive_status"].items()
+                }
+            }
+        if self.key == "free":
+            return {k: d[k] for k in ("drive_status", "remaining", "total")}
+        if self.key == "main_codec" and self.channel.get("online"):
+            return d["video"].get(self.n, {})
+        return None

@@ -1,0 +1,146 @@
+"""Hiseeu diagnostics alongside the existing ONVIF camera entities."""
+
+import asyncio
+import logging
+from collections import defaultdict
+from datetime import timedelta
+
+from homeassistant.components import persistent_notification
+from homeassistant.const import Platform
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt
+
+from .api import AuthenticationError, Client, RecorderError
+
+DOMAIN = "hiseeu_nvr"
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+_LOGGER = logging.getLogger(__name__)
+
+
+class Recorder(DataUpdateCoordinator):
+    def __init__(self, hass, entry):
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            config_entry=entry,
+            update_interval=timedelta(seconds=60),
+        )
+        self.client = Client(**entry.data)
+        self.lock = asyncio.Lock()
+        self.probe_lock = asyncio.Lock()
+        self.results = {}
+        self.failures = defaultdict(int)
+        self._cleared = set()
+        self.cursor = 0
+        self.cycle = 0
+
+    async def _async_setup(self):
+        run = self.hass.async_add_executor_job
+        try:
+            self.info = await run(self.client.identify)
+            if self.info["uid"] != self.config_entry.unique_id:
+                raise ConfigEntryNotReady("Recorder identity changed")
+            rows = await run(self.client.channels)
+        except AuthenticationError as e:
+            raise ConfigEntryAuthFailed from e
+        except (RecorderError, KeyError, TypeError) as e:
+            raise ConfigEntryNotReady("Unable to read recorder") from e
+        known = self.config_entry.options.get("channels", [])
+        self.ids = sorted(
+            set(known) | {n for n, d in rows.items() if d["online"] or d["model"]}
+        )
+        if self.ids != known:
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                options={**self.config_entry.options, "channels": self.ids},
+            )
+
+    def check(self, key, good, message):
+        before = self.failures[key]
+        self.failures[key] = 0 if good else before + 1
+        nid = f"{DOMAIN}_{self.info['uid']}_{key}"
+        if self.failures[key] == 2:
+            persistent_notification.async_create(
+                self.hass, message, title="Hiseeu NVR", notification_id=nid
+            )
+        elif good and (before >= 2 or key not in self._cleared):
+            persistent_notification.async_dismiss(self.hass, nid)
+            self._cleared.add(key)
+
+    async def _async_update_data(self):
+        async with self.lock:
+            try:
+                full = self.cycle % 5 == 0
+                values = await self.hass.async_add_executor_job(
+                    self.client.snapshot, self.ids, full
+                )
+            except AuthenticationError as e:
+                raise ConfigEntryAuthFailed from e
+            except (RecorderError, KeyError, ValueError, TypeError) as e:
+                self.check(
+                    "connection",
+                    False,
+                    "Recorder polling failed twice. Check power and network access.",
+                )
+                raise UpdateFailed("Unable to poll the recorder") from e
+            self.check("connection", True, "")
+            self.cycle += 1
+            for n in self.ids:
+                online = values["channels"].get(n, {}).get("online", False)
+                self.check(
+                    f"offline_{n}",
+                    online,
+                    f"Channel {n} has been offline for two consecutive polls.",
+                )
+                if not online:
+                    self.results.pop(n, None)
+            return {**(self.data or {}), **values}
+
+    async def test(self, n):
+        async with self.probe_lock:
+            seconds = await self.hass.async_add_executor_job(self.client.probe, n)
+            if self._shutdown_requested:
+                return
+            self.check(
+                f"stream_{n}",
+                seconds is not None,
+                f"Channel {n} failed two main stream checks. Verify live playback and recording.",
+            )
+            self.results[n] = {
+                "latency": seconds,
+                "healthy": seconds is not None,
+                "tested": dt.utcnow(),
+                "misses": self.failures[f"stream_{n}"],
+            }
+            self.async_update_listeners()
+
+    async def tick(self, now):
+        if (
+            not self.ids
+            or not self.last_update_success
+            or self.probe_lock.locked()
+            or not self.config_entry.options.get("monitor", True)
+        ):
+            return
+        n = self.ids[self.cursor % len(self.ids)]
+        self.cursor += 1
+        if self.data["channels"].get(n, {}).get("online"):
+            await self.test(n)
+
+
+async def async_setup_entry(hass, entry):
+    recorder = Recorder(hass, entry)
+    entry.runtime_data = recorder
+    await recorder.async_config_entry_first_refresh()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(
+        async_track_time_interval(hass, recorder.tick, timedelta(seconds=60))
+    )
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

@@ -1,0 +1,82 @@
+{
+  "title": "Hiseeu NVR",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to a Hiseeu NVR",
+        "description": "Enter the local IPv4 address of the recorder. Use a dedicated account with only the permissions you need.",
+        "data": {
+          "host": "Recorder IP address",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Connect to a Hiseeu NVR",
+        "description": "Enter the local IPv4 address of the recorder. Use a dedicated account with only the permissions you need.",
+        "data": {
+          "host": "Recorder IP address",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Connect to a Hiseeu NVR",
+        "description": "Enter the local IPv4 address of the recorder. Use a dedicated account with only the permissions you need.",
+        "data": {
+          "host": "Recorder IP address",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot read the recorder. Check the address and LAPI permissions.",
+      "invalid_auth": "Access denied. Check the account and permissions.",
+      "invalid_host": "Enter a private LAN IPv4 address."
+    },
+    "abort": {
+      "already_configured": "Recorder already configured.",
+      "wrong_account": "This is a different recorder.",
+      "reauth_successful": "Access restored.",
+      "reconfigure_successful": "Recorder connection updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Monitoring and video settings",
+        "description": "Test one main stream per minute in rotation. Choose a channel to review its encoder settings.",
+        "data": {
+          "monitor": "Automatically check video playback",
+          "channel": "Edit video settings"
+        }
+      },
+      "encoder": {
+        "title": "Channel {channel} video settings",
+        "description": "Main resolution remains {resolution}. Changes affect recordings and other viewers.",
+        "data": {
+          "main_codec": "Main codec",
+          "main_bitrate": "Main bitrate limit (kbit/s)",
+          "main_fps": "Main frame rate (fps)",
+          "main_interval": "Main keyframe interval (frames)",
+          "preview_codec": "Preview codec",
+          "preview_bitrate": "Preview bitrate limit (kbit/s)",
+          "preview_fps": "Preview frame rate (fps)",
+          "preview_interval": "Preview keyframe interval (frames)"
+        }
+      },
+      "confirm": {
+        "title": "Apply changes to channel {channel}?",
+        "description": "The camera may briefly interrupt recording.\n\n{changes}",
+        "data": {
+          "apply": "Apply these settings to the recorder"
+        }
+      }
+    },
+    "abort": {
+      "unavailable": "Cannot access this channel or its settings.",
+      "unverified": "Could not verify this change. Check the recorder before retrying."
+    }
+  }
+}

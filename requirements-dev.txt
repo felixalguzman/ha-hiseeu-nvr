@@ -1,0 +1,4 @@
+homeassistant==2026.12.2
+av==19.0.2
+pytest>=8
+ruff
