@@ -147,7 +147,7 @@ class Options(config_entries.OptionsFlow):
         choices = {"0": "Monitoring only"}
         choices.update(
             {
-                str(n): f"Channel {n}"
+                str(n): self.r.channel_label(n)
                 for n in self.r.ids
                 if self.r.data["channels"].get(n, {}).get("online")
             }

@@ -46,6 +46,8 @@ Motion, tamper and video-loss flags indicate **detector settings**. Use ONVIF fo
 
 ### Recording gaps and playback (1.2)
 
+Rename a channel device in Home Assistant to use its custom name in the Media Browser, new alerts, and encoder settings. This does not write to the camera or change the on-screen label.
+
 For continuous schedules, **Recording gap** checks the NVR file index every two minutes. The five-minute window ends 20 seconds behind real time to allow indexing. A gap of at least one minute sets the problem sensor. Two consecutive failed coverage checks create a persistent HA notification. A clean window clears it. Unknown means the check could not establish coverage. An index entry does not guarantee every frame is decodable.
 
 As an administrator, open **Media → Hiseeu recordings → channel → date → filter → hour → clip**. The browser offers the last 90 calendar days in HA local time. Actual retention depends on the NVR. Event filters select the recorder’s own tags. A filter can be empty even when detection is enabled. Line crossing and intrusion tags have been observed on the tested firmware.

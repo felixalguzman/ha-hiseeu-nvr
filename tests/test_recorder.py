@@ -206,3 +206,18 @@ def test_optional_endpoints_and_privacy(client):
     assert result["cloud_enabled"] and result["activity"][8]["loss_enabled"]
     assert result["activity"][8]["tamper_enabled"] is False
     assert result["activity"][8]["recording"] is None
+
+
+def test_channel_label():
+    r = SimpleNamespace(
+        hass=MagicMock(),
+        info={"uid": "test"},
+        config_entry=SimpleNamespace(entry_id="entry"),
+    )
+    with patch("custom_components.hiseeu_nvr.dr.async_get") as registry:
+        lookup = registry.return_value.async_get_device_by_identifier
+        lookup.return_value = None
+        assert Recorder.channel_label(r, 2) == "Channel 2"
+        lookup.assert_called_with(("hiseeu_nvr", "test_2"), "entry")
+        lookup.return_value = SimpleNamespace(name_by_user="Garden")
+        assert Recorder.channel_label(r, 2) == "Garden"

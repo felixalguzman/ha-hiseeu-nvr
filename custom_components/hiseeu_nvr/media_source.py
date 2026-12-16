@@ -91,13 +91,16 @@ class Archive(MediaSource):
                 if e.state == ConfigEntryState.LOADED:
                     for n in e.runtime_data.ids:
                         root.children.append(
-                            node(f"{e.entry_id}/{n}", f"{e.title} · Channel {n}")
+                            node(
+                                f"{e.entry_id}/{n}",
+                                f"{e.title} · {e.runtime_data.channel_label(n)}",
+                            )
                         )
             return root
         entry, channel, *parts = path.split("/")
         n = int(channel)
         r = recorder(self.hass, entry, n)
-        root.title = f"Channel {n}"
+        root.title = r.channel_label(n)
         today = dt.now().date()
         if not parts:
             for i in range(90):

@@ -8,6 +8,7 @@ from datetime import timedelta
 from homeassistant.components import persistent_notification
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt
@@ -62,6 +63,15 @@ class Recorder(DataUpdateCoordinator):
                 options={**self.config_entry.options, "channels": self.ids},
             )
 
+    def channel_label(self, n):
+        """Use the user's HA device name without changing stable identifiers."""
+        device = dr.async_get(self.hass).async_get_device_by_identifier(
+            (DOMAIN, f"{self.info['uid']}_{n}"), self.config_entry.entry_id
+        )
+        if device and device.name_by_user:
+            return device.name_by_user
+        return f"Channel {n}"
+
     def check(self, key, good, message):
         before = self.failures[key]
         self.failures[key] = 0 if good else before + 1
@@ -115,7 +125,7 @@ class Recorder(DataUpdateCoordinator):
                         self.check(
                             f"gap_{n}",
                             not missing,
-                            f"Channel {n} has at least a minute of missing indexed footage in the last five minutes. Check the NVR archive.",
+                            f"{self.channel_label(n)} has at least a minute of missing indexed footage in the last five minutes. Check the NVR archive.",
                         )
                     elif self.failures[f"gap_{n}"] < 2:
                         self.failures[f"gap_{n}"] = 0
@@ -135,13 +145,13 @@ class Recorder(DataUpdateCoordinator):
                     self.check(
                         f"record_{n}",
                         not issue,
-                        f"Channel {n} reported stopped continuous recording or zero recording bitrate on two consecutive polls. Check playback on the recorder.",
+                        f"{self.channel_label(n)} reported stopped continuous recording or zero recording bitrate on two consecutive polls. Check playback on the recorder.",
                     )
                 online = values["channels"].get(n, {}).get("online", False)
                 self.check(
                     f"offline_{n}",
                     online,
-                    f"Channel {n} has been offline for two consecutive polls.",
+                    f"{self.channel_label(n)} has been offline for two consecutive polls.",
                 )
                 if not online:
                     self.results.pop(n, None)
@@ -155,7 +165,7 @@ class Recorder(DataUpdateCoordinator):
             self.check(
                 f"stream_{n}",
                 seconds is not None,
-                f"Channel {n} failed two main stream checks. Verify live playback and recording.",
+                f"{self.channel_label(n)} failed two main stream checks. Verify live playback and recording.",
             )
             self.results[n] = {
                 "latency": seconds,
