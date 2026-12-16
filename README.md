@@ -44,6 +44,14 @@ Two consecutive polls showing a stopped continuous recording or an active record
 
 Motion, tamper and video-loss flags indicate **detector settings**. Use ONVIF for live events. Alarm, cloud registration and storage policy codes are raw firmware values. Cloud account details and pairing codes are excluded. Other recorder entities include estimated retention, clock sync, NTP and cloud enablement. Support varies by firmware. Missing optional data appears as unknown.
 
+### Recording gaps and playback (1.2)
+
+For continuous schedules, **Recording gap** checks the NVR file index every two minutes. The five-minute window ends 20 seconds behind real time to allow indexing. A gap of at least one minute sets the problem sensor. Two consecutive failed coverage checks create a persistent HA notification. A clean window clears it. Unknown means the check could not establish coverage. An index entry does not guarantee every frame is decodable.
+
+As an administrator, open **Media → Hiseeu recordings → channel → date → filter → hour → clip**. The browser offers the last 90 calendar days in HA local time. Actual retention depends on the NVR. Event filters select the recorder’s own tags. A filter can be empty even when detection is enabled. Line crossing and intrusion tags have been observed on the tested firmware.
+
+HA converts one clip per recorder at a time to a silent 720p H.264 video for browser playback. Clips stream in real time for up to a minute without seeking. The archive remains on the recorder. This requires recording search and RTSP playback access, local PyAV with libx264, and CPU capacity during playback. HA signs the playback URL. Keep it private until expiration.
+
 ### Storage
 
 HDD status decodes the recorder's operating codes. Running means the recorder reports the disk in use. It does not certify drive health. The problem indicator covers no disk, unformatted, abnormal or unmounted states. Transitional states can be unknown. Capacity is aggregated across local disks, interpreting firmware units as MiB. The HDD status attributes show each slot. SMART attributes, surface tests, disk formatting and recording deletion are outside this integration.

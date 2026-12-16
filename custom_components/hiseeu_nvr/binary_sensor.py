@@ -27,6 +27,7 @@ async def async_setup_entry(hass, entry, add):
                 ("tamper_enabled", "Tamper detection enabled", "shield"),
                 ("loss_enabled", "Video loss detection enabled", "video-off"),
                 ("record_problem", "Recording problem", "alert-circle"),
+                ("recording_gap", "Recording gap", "timeline-alert"),
             ]
         ]
     )
@@ -80,7 +81,7 @@ class DriveFault(Entity, BinarySensorEntity):
 class Flag(Entity, BinarySensorEntity):
     @property
     def device_class(self):
-        if self.key == "record_problem":
+        if self.key in ("record_problem", "recording_gap"):
             return BinarySensorDeviceClass.PROBLEM
         return None
 

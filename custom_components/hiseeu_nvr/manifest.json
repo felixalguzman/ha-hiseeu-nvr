@@ -1,13 +1,14 @@
 {
   "domain": "hiseeu_nvr",
   "name": "Hiseeu NVR",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "config_flow": true,
   "codeowners": [
     "@felixalguzman"
   ],
   "dependencies": [
     "persistent_notification",
+    "media_source",
     "stream"
   ],
   "documentation": "https://github.com/felixalguzman/ha-hiseeu-nvr",

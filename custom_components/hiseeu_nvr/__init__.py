@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt
 
 from .api import AuthenticationError, Client, RecorderError
+from .archive import audit
 from .monitoring import recording_problem, telemetry
 
 DOMAIN = "hiseeu_nvr"
@@ -33,6 +34,8 @@ class Recorder(DataUpdateCoordinator):
         self.lock = asyncio.Lock()
         self.probe_lock = asyncio.Lock()
         self.results = {}
+        self.gaps = {}
+        self.playback_lock = asyncio.Lock()
         self.failures = defaultdict(int)
         self._cleared = set()
         self.cursor = 0
@@ -95,8 +98,34 @@ class Recorder(DataUpdateCoordinator):
             self.check("connection", True, "")
             self.cycle += 1
             merged = {**(self.data or {}), **values}
+            if self.cycle % 2 == 1:
+                watched = [
+                    n
+                    for n in self.ids
+                    if merged["plans"][n].get("schedule") == "Continuous"
+                ]
+                self.gaps = (
+                    await self.hass.async_add_executor_job(audit, self.client, watched)
+                    if watched
+                    else {}
+                )
+                for n in self.ids:
+                    missing = self.gaps.get(n)
+                    if missing is not None or n not in watched:
+                        self.check(
+                            f"gap_{n}",
+                            not missing,
+                            f"Channel {n} has at least a minute of missing indexed footage in the last five minutes. Check the NVR archive.",
+                        )
+                    elif self.failures[f"gap_{n}"] < 2:
+                        self.failures[f"gap_{n}"] = 0
             for n in self.ids:
                 row = values["activity"][n]
+                row["recording_gap"] = (
+                    self.gaps.get(n)
+                    if merged["plans"][n].get("schedule") == "Continuous"
+                    else None
+                )
                 issue = recording_problem(row, merged["plans"][n].get("schedule"))
                 row["record_problem"] = issue
                 if issue is None:
@@ -148,6 +177,13 @@ class Recorder(DataUpdateCoordinator):
         self.cursor += 1
         if self.data["channels"].get(n, {}).get("online"):
             await self.test(n)
+
+
+async def async_setup(hass, config):
+    from .playback import ClipView
+
+    hass.http.register_view(ClipView(hass))
+    return True
 
 
 async def async_setup_entry(hass, entry):

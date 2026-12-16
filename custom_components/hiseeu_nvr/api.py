@@ -128,6 +128,10 @@ class Client:
         if current != updated:
             self.request(f"Channels/{n}/Media/Video", updated)
 
+    def replay_url(self, n, start, end):
+        """Use the configured host, never a destination from the index."""
+        return self._rtsp.removesuffix("/unicast") + f"/c{n}/b{start}/e{end}/replay/s0/"
+
     def probe(self, n):
         """Require two decoded frames with advancing timestamps. Discard all pixels."""
         start = monotonic()
