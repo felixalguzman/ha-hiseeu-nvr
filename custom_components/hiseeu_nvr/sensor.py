@@ -65,6 +65,18 @@ CAMERA = [
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    if r.ports:
+        add(
+            [
+                PowerReading(r, key, label)
+                for key, label in (
+                    ("budget", "PoE budget"),
+                    ("used", "PoE power used"),
+                    ("remaining", "PoE power remaining"),
+                )
+            ]
+            + [PowerReading(r, "ports", f"PoE port {n} power", n) for n in r.ports]
+        )
     add(
         [Reading(r, None, *spec) for spec in SUMMARY]
         + [Reading(r, n, *spec) for n in r.ids for spec in CAMERA]
@@ -127,3 +139,31 @@ class Reading(Entity, SensorEntity):
         if self.key == "main_codec" and self.channel.get("online"):
             return d["video"].get(self.n, {})
         return None
+
+
+class PowerReading(Entity, SensorEntity):
+    """History belongs to a physical port even when its camera changes."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "W"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, recorder, key, label, port=None):
+        self.port = port
+        super().__init__(
+            recorder, port if port in recorder.ids else None, key, label, "flash"
+        )
+        suffix = key if port is None else f"port_{port}"
+        self._attr_unique_id = f"{recorder.info['uid']}_poe_{suffix}"
+
+    @property
+    def available(self):
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self):
+        power = self.coordinator.data.get("power") or {}
+        if self.port is None:
+            return power.get(self.key)
+        return power.get("ports", {}).get(self.port)

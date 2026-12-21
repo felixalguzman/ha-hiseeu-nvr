@@ -27,6 +27,7 @@ Home Assistant must reach the recorder on HTTP port 80 and RTSP port 554. These 
 | Device | Entities and behavior |
 | --- | --- |
 | Recorder | Reachability, connected channel count, clock offset in seconds, time zone, HDD count, operating state, problem indicator, capacity, used and available space |
+| PoE power | Budget, used and remaining watts on the recorder and measured watts per physical port on supported firmware |
 | Each camera | Online status, raw PoE status, main and preview bitrate limits, main codec, resolution, frame rate and other encoder attributes |
 | Stream checks | Last result, first frame latency, consecutive failures, check timestamp and an on-demand test button |
 
@@ -35,6 +36,14 @@ The integration polls the recorder once a minute and refreshes encoder details e
 A rotating check opens **one main stream per minute** over RTSP/TCP. With six cameras each gets checked roughly every six minutes. It requires two decoded frames with advancing timestamps, discards the images, and stores only measurements. A passing check cannot guarantee continuous playback or recording integrity. Testing uses an extra stream connection briefly. Disable automatic checks under **Configure** if connection slots are scarce.
 
 Two consecutive failed polls or video checks create a Home Assistant persistent notification. A successful check clears the corresponding alert. These are in-app alerts. For phone alerts, create an automation using the relevant stream or HDD problem entity. History follows your Home Assistant Recorder settings.
+
+### PoE power (1.4)
+
+On the YNVR-P-8-8MP, the integration reads **Network Port Status** every 20 seconds using the configured local account. The recorder’s authenticated web command 187 reports milliwatts. HA stores power in watts with the measurement state class. This optional query is separate from the slower channel status poll. Failed reads show unavailable, with a five-minute retry delay after a failed connection attempt.
+
+Readings follow physical sockets. Ports with known channels appear on their channel devices. Unassigned ports appear on the recorder. After moving a cable, verify channel names before interpreting the graph. Once a port has drawn power during this session, two successive zero-watt samples raise a persistent notification. A positive reading clears it. Empty ports that have never drawn power stay quiet.
+
+Add port power, recording bitrate and recording status to an HA History graph to compare outages. A sample can miss brief dips. The NVR reports power at the recorder. Voltage at the camera requires a loaded PoE measurement at the far end. [Field measurements and limits](https://github.com/felixalguzman/hiseeu-nvr-research/blob/main/docs/cabling.md#reading-poe-power-on-the-recorder)
 
 ### Recording and alarms (1.1)
 

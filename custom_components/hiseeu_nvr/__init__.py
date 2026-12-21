@@ -16,6 +16,7 @@ from homeassistant.util import dt
 from .api import AuthenticationError, Client, RecorderError
 from .archive import audit
 from .monitoring import recording_problem, telemetry
+from .power import PowerMeter
 
 DOMAIN = "hiseeu_nvr"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT]
@@ -32,6 +33,9 @@ class Recorder(DataUpdateCoordinator):
             update_interval=timedelta(seconds=60),
         )
         self.client = Client(**entry.data)
+        self.meter = PowerMeter(**entry.data)
+        self.powered = set()
+        self.power_lock = asyncio.Lock()
         self.lock = asyncio.Lock()
         self.probe_lock = asyncio.Lock()
         self.results = {}
@@ -57,6 +61,7 @@ class Recorder(DataUpdateCoordinator):
         self.ids = sorted(
             set(known) | {n for n, d in rows.items() if d["online"] or d["model"]}
         )
+        self.ports = sorted(n for n, row in rows.items() if row["physical_port"])
         if self.ids != known:
             self.hass.config_entries.async_update_entry(
                 self.config_entry,
@@ -155,7 +160,34 @@ class Recorder(DataUpdateCoordinator):
                 )
                 if not online:
                     self.results.pop(n, None)
+            merged["power"] = (self.data or {}).get("power")
             return merged
+
+    async def poll_power(self, now):
+        """Keep the short-lived web session active without delaying the main poll."""
+        if self.power_lock.locked() or self._shutdown_requested:
+            return
+        async with self.power_lock:
+            power = await self.hass.async_add_executor_job(self.meter.read)
+            if self._shutdown_requested:
+                return
+            self.data["power"] = power
+            for n in self.ports:
+                watts = (power or {}).get("ports", {}).get(n)
+                key = f"power_{n}"
+                if watts is None:
+                    if self.failures[key] < 2:
+                        self.failures[key] = 0
+                    continue
+                if watts > 0:
+                    self.powered.add(n)
+                if n in self.powered:
+                    self.check(
+                        key,
+                        watts > 0,
+                        f"PoE port {n} dropped to 0 W for two consecutive polls. Check the cable and camera.",
+                    )
+            self.async_update_listeners()
 
     async def test(self, n):
         async with self.probe_lock:
@@ -200,6 +232,10 @@ async def async_setup_entry(hass, entry):
     recorder = Recorder(hass, entry)
     entry.runtime_data = recorder
     await recorder.async_config_entry_first_refresh()
+    if recorder.ports:
+        entry.async_on_unload(
+            async_track_time_interval(hass, recorder.poll_power, timedelta(seconds=20))
+        )
     local = entry.options.get("local_people", [])
 
     async def options_changed(hass, updated):
@@ -215,4 +251,8 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    async with entry.runtime_data.power_lock:
+        await hass.async_add_executor_job(entry.runtime_data.meter.close)
+    return True

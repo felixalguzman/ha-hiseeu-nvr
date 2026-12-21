@@ -64,6 +64,7 @@ class Client:
             r["ID"]: {
                 "online": r["Status"] == 1,
                 "poe": r.get("PoEStatus"),
+                "physical_port": r.get("IsPoEPort") == 1,
                 "reason": r.get("OffReason"),
                 "model": r.get("DeviceModel"),
             }
