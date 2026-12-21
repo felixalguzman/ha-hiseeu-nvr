@@ -37,6 +37,12 @@ A rotating check opens **one main stream per minute** over RTSP/TCP. With six ca
 
 Two consecutive failed polls or video checks create a Home Assistant persistent notification. A successful check clears the corresponding alert. These are in-app alerts. For phone alerts, create an automation using the relevant stream or HDD problem entity. History follows your Home Assistant Recorder settings.
 
+### Run diagnostics and Extended Transmission (1.5)
+
+On the recorder device, press **Run diagnostics** once. Allow about a minute, longer for slow streams. Open **Diagnostic report** for per-channel attributes or read the persistent notification. The report stays in memory until the next run or reload. The check refreshes recorder health, sequentially tests decoding two advancing main-stream frames on each online channel, samples supported PoE meters roughly once per second for 65 seconds, and counts seconds missing from the five-minute recording index ending 20 seconds before the checks. It reports the detection source and HA event entity availability. Verify detection with a walk test. Offline ports can be empty. Check schedules and playback before treating an index gap as missing footage. No packet capture is started.
+
+On supported plug-and-play channel devices **Extended transmission** controls that physical PoE port. This setting follows the port across cable swaps. It can interrupt recording. Confirm the source and channel first, then change one port and verify that live video and indexed recording both return. Each write reads current BasicInfo, changes only LongHaulEnabled, and verifies the value. Other firmware layouts are rejected. Unsupported ports may have no switch. External changes are checked about every five minutes. The setting does not report link speed or voltage. [Test results and limitations](https://github.com/felixalguzman/hiseeu-nvr-research/blob/main/docs/extended-transmission.md)
+
 ### PoE power (1.4)
 
 On the YNVR-P-8-8MP, the integration reads **Network Port Status** every 20 seconds using the configured local account. The recorder’s authenticated web command 187 reports milliwatts. HA stores power in watts with the measurement state class. This optional query is separate from the slower channel status poll. Failed reads show unavailable, with a five-minute retry delay after a failed connection attempt.

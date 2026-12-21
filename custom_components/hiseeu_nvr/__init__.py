@@ -17,9 +17,16 @@ from .api import AuthenticationError, Client, RecorderError
 from .archive import audit
 from .monitoring import recording_problem, telemetry
 from .power import PowerMeter
+from .transmission import read_modes
 
 DOMAIN = "hiseeu_nvr"
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT]
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+    Platform.SWITCH,
+]
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -38,6 +45,9 @@ class Recorder(DataUpdateCoordinator):
         self.power_lock = asyncio.Lock()
         self.lock = asyncio.Lock()
         self.probe_lock = asyncio.Lock()
+        self.diagnostic_status = "Ready"
+        self.report = {}
+        self.diagnostic_task = None
         self.results = {}
         self.gaps = {}
         self.playback_lock = asyncio.Lock()
@@ -101,6 +111,10 @@ class Recorder(DataUpdateCoordinator):
                         telemetry, self.client, self.ids, full
                     )
                 )
+                if full:
+                    values["extended"] = await self.hass.async_add_executor_job(
+                        read_modes, self.client, self.ports
+                    )
             except AuthenticationError as e:
                 raise ConfigEntryAuthFailed from e
             except (RecorderError, KeyError, ValueError, TypeError) as e:

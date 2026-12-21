@@ -65,6 +65,13 @@ CAMERA = [
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [
+            Report(
+                r, None, "check_report", "Diagnostic report", "clipboard-check-outline"
+            )
+        ]
+    )
     if r.ports:
         add(
             [
@@ -167,3 +174,15 @@ class PowerReading(Entity, SensorEntity):
         if self.port is None:
             return power.get(self.key)
         return power.get("ports", {}).get(self.port)
+
+
+class Report(Entity, SensorEntity):
+    _unrecorded_attributes = frozenset({"channels"})
+
+    @property
+    def native_value(self):
+        return self.coordinator.diagnostic_status
+
+    @property
+    def extra_state_attributes(self):
+        return self.coordinator.report
