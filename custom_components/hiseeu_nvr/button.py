@@ -1,4 +1,5 @@
 from homeassistant.components.button import ButtonEntity
+from homeassistant.exceptions import HomeAssistantError
 
 from .checks import diagnose
 from .controls import Accept, setup_presets
@@ -7,6 +8,7 @@ from .entity import Entity
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add([FirmwareCheck(r, None, "check_firmware", "Check camera firmware", "update")])
     setup_presets(r, entry, add)
     add(
         [
@@ -40,4 +42,12 @@ class RunChecks(Entity, ButtonEntity):
         if r.diagnostic_task is None or r.diagnostic_task.done():
             r.diagnostic_task = r.config_entry.async_create_background_task(
                 r.hass, diagnose(r), "Hiseeu diagnostics"
+            )
+
+
+class FirmwareCheck(Entity, ButtonEntity):
+    async def async_press(self):
+        if not await self.coordinator.check_firmware():
+            raise HomeAssistantError(
+                "Check unavailable or no eligible camera returned a firmware result."
             )

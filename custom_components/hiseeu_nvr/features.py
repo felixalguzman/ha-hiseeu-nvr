@@ -158,7 +158,10 @@ def inventory(client, channels):
         except ERRORS:
             pass
         try:
-            if fetch("PTZ/Capabilities")["SupportPreset"] == 1:
+            ptz = fetch("PTZ/Capabilities")
+            if ptz.get("SupportRectify") in (0, 1):
+                f["rectify"] = bool(ptz["SupportRectify"])
+            if ptz.get("SupportPreset") == 1:
                 f["presets"] = presets(fetch("PTZ/Presets"))
         except ERRORS:
             pass

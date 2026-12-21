@@ -4,6 +4,20 @@ Monitor a wired Hiseeu Y-series recorder on your LAN. See whether each channel i
 
 Tested with the **YNVR-P-8-8MP** and Home Assistant Core 2026.12.2. Other recorders must support the same LAPI V1.0 endpoints, Digest authentication, and RTSP paths. Compatibility with other Hiseeu product lines is unverified. This is an independent community integration.
 
+## Camera diagnostics and controls in 1.7.0
+
+After upgrading, open **Settings → Devices & services → Hiseeu NVR**. Existing entries keep their channel IDs. No camera reconfiguration or direct route to the PoE network is required.
+
+| Where | How to use it |
+| --- | --- |
+| Recorder | Press **Check camera firmware** to ask the NVR to check eligible online cameras in one request. **Weekly camera firmware checks** defaults to off. Turning it on allows the recorder to contact its vendor for version information. The first check runs on the next monitoring tick if due. Manual checks reset the weekly timer. HA never starts a firmware installation. |
+| Camera | **Firmware update available** shows the most recent successful result with the check time and offered version when provided. An offer creates a persistent notification. Unknown covers missing, failed or expired checks. Off means the recorder offered no update. The camera firmware sensor includes bootloader and a shortened hardware fingerprint when reported. Blank fields are common. |
+| Camera | **Image rotation** is the recorder's mode label and code. A change from the stored per-camera baseline produces a persistent notification at the next full poll, usually within five minutes. An unchanged setting cannot reveal a physical or firmware-induced reversal. [Observed rotation behavior](https://github.com/felixalguzman/hiseeu-nvr-research/blob/main/docs/hd985-forum-leads.md#centre-flip-equivalent-and-the-two-numbering-systems) |
+| Camera | **Brightness**, **Contrast**, **Saturation** and **Sharpness** accept integer values 0–255 on the tested recorder family. Each edit affects the source image, including recordings. HA checks the accepted camera identity and current settings, preserves unrelated fields, and reads back the result. Verify live video after edits. A failed confirmation can mean the write succeeded. There is no automatic retry or rollback. |
+| Camera | **PTZ calibration supported** only reports an explicit SupportRectify flag. Unknown means the recorder did not advertise a definitive value. This release never starts calibration or adjusts orientation. |
+| Camera | Press **Test main stream** for a fresh decoded codec and resolution. Automatic tests reuse the existing rotating probe. **Main codec mismatch** compares the last decoded main stream with the NVR encoder setting. **Recording resolution mismatch** compares the NVR recording status with the configured main resolution. Two consecutive mismatches generate a persistent alert for recording resolution. This checks reported dimensions without downloading footage. |
+| Recorder | **Run diagnostics** includes decoded video details and mismatches in the report. This local check never initiates a cloud firmware query. |
+
 ## Install
 
 ### HACS custom repository

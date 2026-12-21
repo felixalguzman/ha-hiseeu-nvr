@@ -64,8 +64,26 @@ CAMERA = [
 ]
 
 
+from .camera_health import ROTATIONS
+from .controls import Camera
+
+
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [
+            CameraDetail(r, n, *spec)
+            for n in r.ids
+            for spec in (
+                ("camera_firmware", "Camera firmware", "chip"),
+                ("camera_model", "Camera model", "cctv"),
+                ("image_rotation", "Image rotation", "rotate-right"),
+                ("record_resolution", "Recording resolution", "filmstrip"),
+                ("decoded_codec", "Decoded main codec", "video-check"),
+                ("decoded_resolution", "Decoded main resolution", "aspect-ratio"),
+            )
+        ]
+    )
     add(
         [
             Diagnostics(
@@ -195,3 +213,35 @@ class Report(Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         return self.coordinator.report
+
+
+class CameraDetail(Camera, SensorEntity):
+    @property
+    def native_value(self):
+        data = self.coordinator.data
+        if self.key == "camera_firmware":
+            return data["firmware"].get(self.n) or None
+        if self.key == "image_rotation":
+            mode = self.info.get("image", {}).get("ImageRotation")
+            return ROTATIONS.get(mode)
+        if self.key == "record_resolution":
+            return data["activity"][self.n].get(self.key)
+        if self.key == "camera_model":
+            return self.channel.get("model") or None
+        return self.result.get(self.key)
+
+    @property
+    def extra_state_attributes(self):
+        data = self.coordinator.data
+        if self.key == "camera_firmware":
+            return data.get("hardware", {}).get(self.n, {})
+        if self.key == "image_rotation":
+            return {"mode": self.info.get("image", {}).get("ImageRotation")}
+        if self.key.startswith("decoded_"):
+            return {
+                "last_test": self.result.get("tested"),
+                "configured": data["video"]
+                .get(self.n, {})
+                .get(self.key.replace("decoded_", "main_")),
+            }
+        return None

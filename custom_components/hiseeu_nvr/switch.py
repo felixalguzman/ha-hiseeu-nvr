@@ -14,6 +14,17 @@ async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
     add(
         [
+            WeeklyFirmware(
+                r,
+                None,
+                "weekly_firmware",
+                "Weekly camera firmware checks",
+                "calendar-sync",
+            )
+        ]
+    )
+    add(
+        [
             Tracking(r, n, "tracking", "Automatic tracking", "crosshairs-gps")
             for n in r.ids
         ]
@@ -59,3 +70,25 @@ class Extended(Entity, SwitchEntity):
                 ) from None
             r.data["extended"][self.n] = enabled
             r.async_update_listeners()
+
+
+class WeeklyFirmware(Entity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def is_on(self):
+        return self.coordinator.config_entry.options.get("weekly_firmware", False)
+
+    def _set(self, enabled):
+        r = self.coordinator
+        r.hass.config_entries.async_update_entry(
+            r.config_entry,
+            options={**r.config_entry.options, "weekly_firmware": enabled},
+        )
+        self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs):
+        self._set(True)
+
+    async def async_turn_off(self, **kwargs):
+        self._set(False)

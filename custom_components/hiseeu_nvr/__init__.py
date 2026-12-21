@@ -15,7 +15,8 @@ from homeassistant.util import dt
 
 from .api import AuthenticationError, Client, RecorderError
 from .archive import audit
-from .features import inventory, update_identity
+from .camera_health import ROTATIONS, hardware, mismatch, resolution, updates
+from .features import ERRORS, inventory, update_identity
 from .monitoring import recording_problem, telemetry
 from .power import PowerMeter
 from .transmission import read_modes
@@ -23,6 +24,7 @@ from .transmission import read_modes
 DOMAIN = "hiseeu_nvr"
 PLATFORMS = [
     Platform.SENSOR,
+    Platform.NUMBER,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.EVENT,
@@ -46,6 +48,7 @@ class Recorder(DataUpdateCoordinator):
         self.power_lock = asyncio.Lock()
         self.lock = asyncio.Lock()
         self.probe_lock = asyncio.Lock()
+        self.firmware_lock = asyncio.Lock()
         self.diagnostic_status = "Ready"
         self.report = {}
         self.diagnostic_task = None
@@ -125,6 +128,9 @@ class Recorder(DataUpdateCoordinator):
                             ],
                         )
                     )
+                    values["hardware"] = await self.hass.async_add_executor_job(
+                        hardware, self.client
+                    )
                     values["extended"] = await self.hass.async_add_executor_job(
                         read_modes, self.client, self.ports
                     )
@@ -196,7 +202,129 @@ class Recorder(DataUpdateCoordinator):
                 if not online:
                     self.results.pop(n, None)
             merged["power"] = (self.data or {}).get("power")
+            self.update_diagnostics(merged, full)
             return merged
+
+    def update_diagnostics(self, data, full):
+        previous = self.config_entry.options.get("rotation_history", {})
+        history = dict(previous)
+        for n in self.ids:
+            activity = data["activity"][n]
+            identity = data["identity"].get(n, {})
+            if identity.get("changed") is not False:
+                self.results.pop(n, None)
+                continue
+            token = data["channels"][n]["_identity"]
+            if self.results.get(n, {}).get("identity") != token:
+                self.results.pop(n, None)
+            activity["record_resolution"] = resolution(activity)
+            activity["resolution_mismatch"] = mismatch(
+                activity["record_resolution"],
+                data["video"].get(n, {}).get("main_resolution"),
+            )
+            issue = activity["resolution_mismatch"]
+            if issue is not None:
+                self.check(
+                    f"resolution_{n}",
+                    not issue,
+                    f"{self.channel_label(n)} recording dimensions differ from the configured main stream. Check playback.",
+                )
+            else:
+                if self.failures[f"resolution_{n}"] < 2:
+                    self.failures[f"resolution_{n}"] = 0
+            mode = data["features"].get(n, {}).get("image", {}).get("ImageRotation")
+            if full and mode in ROTATIONS:
+                old = previous.get(token)
+                if old in ROTATIONS and old != mode:
+                    persistent_notification.async_create(
+                        self.hass,
+                        f"{self.channel_label(n)} changed from {ROTATIONS[old]} ({old}) to {ROTATIONS[mode]} ({mode}). Verify the live image.",
+                        title="Hiseeu camera rotation changed",
+                        notification_id=f"{DOMAIN}_{self.info['uid']}_rotation_{n}",
+                    )
+                history[token] = mode
+        if history != previous:
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                options={**self.config_entry.options, "rotation_history": history},
+            )
+
+    async def check_firmware(self, now=None):
+        """One batched version query. Automatic checks require explicit opt-in."""
+        if (
+            self.firmware_lock.locked()
+            or self._shutdown_requested
+            or not self.last_update_success
+        ):
+            return
+        options = self.config_entry.options
+        timestamp = dt.utcnow().timestamp()
+        if now is not None and (
+            not options.get("weekly_firmware")
+            or timestamp - options.get("last_firmware_check", 0) < 604800
+        ):
+            return
+        async with self.firmware_lock, self.lock:
+            data = self.data
+            expected = {
+                n: data["channels"][n]["_identity"]
+                for n in self.ids
+                if data["identity"].get(n, {}).get("changed") is False
+                and data.get("hardware", {}).get(n, {}).get("check_supported")
+            }
+            if not expected:
+                return
+            try:
+                records = await self.hass.async_add_executor_job(
+                    updates, self.client, expected
+                )
+            except ERRORS:
+                records = {}
+            if self._shutdown_requested:
+                return
+            cache = {
+                token: result
+                for token, result in self.config_entry.options.get(
+                    "firmware_results", {}
+                ).items()
+                if token not in expected.values()
+                and timestamp - result.get("checked", 0) < 604800
+            }
+            for n, token in expected.items():
+                status = records.get(n)
+                if not status:
+                    continue
+                cache[token] = {
+                    **status,
+                    "installed": data["firmware"].get(n),
+                    "checked": timestamp,
+                }
+                nid = f"{DOMAIN}_{self.info['uid']}_update_{n}"
+                if status["available"]:
+                    persistent_notification.async_create(
+                        self.hass,
+                        f"{self.channel_label(n)} has a firmware update. Review it on the recorder.",
+                        title="Hiseeu camera update",
+                        notification_id=nid,
+                    )
+                else:
+                    persistent_notification.async_dismiss(self.hass, nid)
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                options={
+                    **self.config_entry.options,
+                    "firmware_results": cache,
+                    "last_firmware_check": timestamp,
+                },
+            )
+            self.async_update_listeners()
+            if len(records) != len(expected):
+                _LOGGER.warning(
+                    "Firmware check incomplete (%s of %s). Missing results are unknown",
+                    len(records),
+                    len(expected),
+                )
+            return len(records)
 
     async def poll_power(self, now):
         """Keep the short-lived web session active without delaying the main poll."""
@@ -226,7 +354,13 @@ class Recorder(DataUpdateCoordinator):
 
     async def test(self, n):
         async with self.probe_lock:
-            seconds = await self.hass.async_add_executor_job(self.client.probe, n)
+            metrics = {}
+            token = self.data["channels"].get(n, {}).get("_identity")
+            seconds = await self.hass.async_add_executor_job(
+                self.client.probe, n, metrics
+            )
+            if token != self.data["channels"].get(n, {}).get("_identity"):
+                return
             if self._shutdown_requested:
                 return
             self.check(
@@ -235,6 +369,8 @@ class Recorder(DataUpdateCoordinator):
                 f"{self.channel_label(n)} failed two main stream checks. Verify live playback and recording.",
             )
             self.results[n] = {
+                **metrics,
+                "identity": token,
                 "latency": seconds,
                 "healthy": seconds is not None,
                 "tested": dt.utcnow(),
@@ -243,6 +379,7 @@ class Recorder(DataUpdateCoordinator):
             self.async_update_listeners()
 
     async def tick(self, now):
+        await self.check_firmware(now)
         if (
             not self.ids
             or not self.last_update_success

@@ -139,7 +139,7 @@ class Client:
         """Use the configured host, never a destination from the index."""
         return self._rtsp.removesuffix("/unicast") + f"/c{n}/b{start}/e{end}/replay/s0/"
 
-    def probe(self, n):
+    def probe(self, n, metrics=None):
         """Require two decoded frames with advancing timestamps. Discard all pixels."""
         start = monotonic()
         try:
@@ -162,6 +162,14 @@ class Client:
                     if first is None:
                         first = (frame.pts, round(elapsed, 2))
                     elif frame.pts > first[0]:
+                        if metrics is not None:
+                            codec = stream.streams.video[0].codec_context.name
+                            metrics.update(
+                                decoded_codec={"hevc": "H.265", "h264": "H.264"}.get(
+                                    codec, codec
+                                ),
+                                decoded_resolution=f"{frame.width}×{frame.height}",
+                            )
                         return first[1]
         except (av.error.FFmpegError, OSError, ValueError, RuntimeError, StopIteration):
             # Libav exceptions can include RTSP credentials.

@@ -9,6 +9,7 @@ from homeassistant.util import dt
 
 from .api import RecorderError
 from .archive import spans
+from .camera_health import mismatch
 
 
 def indexed_seconds(client, n, start, end):
@@ -86,7 +87,24 @@ async def run_checks(r):
             row["tracking"] = r.data["features"].get(n, {}).get("tracking")
             row["detector_ready"] = bool(state and state.state != "unavailable")
             async with r.probe_lock:
-                row["startup_s"] = await run(r.client.probe, n)
+                metrics = {}
+                row["startup_s"] = await run(r.client.probe, n, metrics)
+            row.update(metrics)
+            video = data["video"].get(n, {})
+            row.update(
+                firmware=data["firmware"].get(n),
+                image_rotation=data["features"]
+                .get(n, {})
+                .get("image", {})
+                .get("ImageRotation"),
+                configured_codec=video.get("main_codec"),
+                configured_resolution=video.get("main_resolution"),
+                codec_mismatch=mismatch(
+                    metrics.get("decoded_codec"), video.get("main_codec")
+                ),
+                record_resolution=data["activity"][n].get("record_resolution"),
+                resolution_mismatch=data["activity"][n].get("resolution_mismatch"),
+            )
             async with r.lock:
                 row["missing_s"] = await run(
                     indexed_seconds, r.client, n, end - 300, end
@@ -104,6 +122,12 @@ def describe(n, row):
     stream = (
         "decode failed" if row["startup_s"] is None else f"video {row['startup_s']} s"
     )
+    if row.get("decoded_codec"):
+        stream += f" {row['decoded_codec']} {row['decoded_resolution']}"
+    if row.get("codec_mismatch"):
+        stream += " (codec mismatch)"
+    if row.get("resolution_mismatch"):
+        stream += " (recording resolution mismatch)"
     gap = (
         "index unavailable"
         if row["missing_s"] is None

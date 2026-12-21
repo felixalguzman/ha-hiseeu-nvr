@@ -2,13 +2,31 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
+from homeassistant.util import dt
 
-from .controls import Changed, Shield
+from .camera_health import mismatch
+from .controls import Camera, Changed, Shield
 from .entity import Entity
 
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [
+            CameraFlag(r, n, *spec)
+            for n in r.ids
+            for spec in (
+                ("firmware_update", "Firmware update available", "update"),
+                ("rectify", "PTZ calibration supported", "axis-arrow"),
+                (
+                    "resolution_mismatch",
+                    "Recording resolution mismatch",
+                    "alert-circle",
+                ),
+                ("codec_mismatch", "Main codec mismatch", "video-alert"),
+            )
+        ]
+    )
     add(
         [Shield(r, None, "shield", "Alarm suppression enabled", "bell-off")]
         + [
@@ -103,3 +121,52 @@ class Flag(Entity, BinarySensorEntity):
         if self.key == "audio":
             return data["plans"][self.n].get(self.key)
         return data["activity"][self.n].get(self.key)
+
+
+class CameraFlag(Camera, BinarySensorEntity):
+    @property
+    def device_class(self):
+        if self.key == "firmware_update":
+            return BinarySensorDeviceClass.UPDATE
+        if self.key.endswith("mismatch"):
+            return BinarySensorDeviceClass.PROBLEM
+        return None
+
+    @property
+    def firmware(self):
+        r = self.coordinator
+        result = r.config_entry.options.get("firmware_results", {}).get(
+            self.channel.get("_identity"), {}
+        )
+        if dt.utcnow().timestamp() - result.get("checked", 0) > 604860 or result.get(
+            "installed"
+        ) != r.data["firmware"].get(self.n):
+            return {}
+        return result
+
+    @property
+    def is_on(self):
+        data = self.coordinator.data
+        if self.key == "firmware_update":
+            return self.firmware.get("available")
+        if self.key == "rectify":
+            return self.info.get("rectify")
+        if self.key == "codec_mismatch":
+            return mismatch(
+                self.result.get("decoded_codec"),
+                data["video"].get(self.n, {}).get("main_codec"),
+            )
+        return data["activity"][self.n].get(self.key)
+
+    @property
+    def extra_state_attributes(self):
+        if self.key == "firmware_update":
+            result = self.firmware
+            checked = result.get("checked")
+            return {
+                "latest_offered": result.get("version"),
+                "last_success": dt.utc_from_timestamp(checked).isoformat()
+                if checked
+                else None,
+            }
+        return None
