@@ -15,6 +15,7 @@ from homeassistant.util import dt
 
 from .api import AuthenticationError, Client, RecorderError
 from .archive import audit
+from .features import inventory, update_identity
 from .monitoring import recording_problem, telemetry
 from .power import PowerMeter
 from .transmission import read_modes
@@ -111,7 +112,19 @@ class Recorder(DataUpdateCoordinator):
                         telemetry, self.client, self.ids, full
                     )
                 )
+                update_identity(self, values)
                 if full:
+                    values.update(
+                        await self.hass.async_add_executor_job(
+                            inventory,
+                            self.client,
+                            [
+                                n
+                                for n in self.ids
+                                if values["channels"].get(n, {}).get("online")
+                            ],
+                        )
+                    )
                     values["extended"] = await self.hass.async_add_executor_job(
                         read_modes, self.client, self.ports
                     )
@@ -127,6 +140,14 @@ class Recorder(DataUpdateCoordinator):
             self.check("connection", True, "")
             self.cycle += 1
             merged = {**(self.data or {}), **values}
+            for n, state in values["identity"].items():
+                self.check(
+                    f"identity_{n}",
+                    not state["changed"],
+                    f"Camera on channel {n} changed. Check the view and detection source before accepting the camera.",
+                )
+                if state["changed"]:
+                    merged["features"].pop(n, None)
             if self.cycle % 2 == 1:
                 watched = [
                     n

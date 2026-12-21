@@ -24,13 +24,13 @@ class Client:
         self.auth = HTTPDigestAuth(username, password)
         self._rtsp = f"rtsp://{quote(username, safe='')}:{quote(password, safe='')}@{host}:554/unicast"
 
-    def request(self, path, body=None):
+    def request(self, path, body=None, *, version="V1.0", empty_put=False):
         try:
             with requests.Session() as session:
                 session.trust_env = False
                 r = session.request(
-                    "GET" if body is None else "PUT",
-                    f"http://{self.host}/LAPI/V1.0/{path}",
+                    "GET" if body is None and not empty_put else "PUT",
+                    f"http://{self.host}/LAPI/{version}/{path}",
                     auth=self.auth,
                     json=body,
                     allow_redirects=False,
@@ -40,6 +40,8 @@ class Client:
                     raise AuthenticationError("Recorder refused access")
                 r.raise_for_status()
                 result = r.json()["Response"]
+                if (empty_put or body is not None) and result.get("Data") is None:
+                    result["Data"] = {}
                 if result["ResponseCode"] != 0 or not isinstance(
                     result.get("Data", {}), dict
                 ):
@@ -63,6 +65,7 @@ class Client:
         return {
             r["ID"]: {
                 "online": r["Status"] == 1,
+                "_identity": fingerprint(self.host, r) if r["Status"] == 1 else None,
                 "poe": r.get("PoEStatus"),
                 "physical_port": r.get("IsPoEPort") == 1,
                 "reason": r.get("OffReason"),
@@ -182,3 +185,19 @@ def settings(video):
     if len(out) != 10:
         raise RecorderError("Expected two streams")
     return out
+
+
+def fingerprint(host, row):
+    mac = (
+        str((row.get("AddressInfo") or {}).get("MAC", ""))
+        .lower()
+        .replace(":", "")
+        .replace("-", "")
+    )
+    if (
+        len(mac) != 12
+        or any(c not in "0123456789abcdef" for c in mac)
+        or mac in {"0" * 12, "f" * 12}
+    ):
+        return None
+    return sha256(f"{host}/{mac}".encode()).hexdigest()

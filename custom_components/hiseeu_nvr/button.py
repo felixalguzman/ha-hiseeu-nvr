@@ -1,11 +1,19 @@
 from homeassistant.components.button import ButtonEntity
 
 from .checks import diagnose
+from .controls import Accept, setup_presets
 from .entity import Entity
 
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    setup_presets(r, entry, add)
+    add(
+        [
+            Accept(r, n, "accept_identity", "Accept camera identity", "camera-plus")
+            for n in set(r.ids) | set(r.ports)
+        ]
+    )
     add(
         [RunChecks(r, None, "run_checks", "Run diagnostics", "clipboard-pulse-outline")]
     )

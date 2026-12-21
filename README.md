@@ -37,6 +37,24 @@ A rotating check opens **one main stream per minute** over RTSP/TCP. With six ca
 
 Two consecutive failed polls or video checks create a Home Assistant persistent notification. A successful check clears the corresponding alert. These are in-app alerts. For phone alerts, create an automation using the relevant stream or HDD problem entity. History follows your Home Assistant Recorder settings.
 
+### Camera controls and detection diagnostics (1.6)
+
+Installation reads the recorder without moving cameras, enabling tracking or changing alarm rules. Optional controls depend on firmware and account permissions. Allow about five minutes for external setting changes to appear.
+
+| Entity | How to use it |
+| --- | --- |
+| Automatic tracking | Turning this on can move the camera. The integration preserves schedules, alarm actions and the current timeout. If the timeout is zero, enabling tracking requests 30 seconds within the advertised range. HA reads the switch back after each change. |
+| Recall preset N | Moves the camera to a saved position. Create presets in the recorder first. The integration checks the saved number and name before sending a single recall command. A successful request cannot prove the motor reached its target. |
+| Detection configuration | Shows Local, NVR configured, Check NVR rules or an unknown state. Inspect attributes for line and intrusion rules, person and vehicle targets, sensitivity, saved presets, image settings, lamp configuration and alarm capabilities. A lamp setting describes configuration only. |
+| Camera identity changed | Compares each online camera with the original channel assignment every minute. A known move may show a previous channel. Offline or unidentified cameras have unknown identity status. |
+| Alarm suppression enabled | Reads the recorder-wide V1.1 ShieldLinkage enable flag and raw mode. Schedules and channel exclusions can affect actual delivery. Unsupported firmware reports unknown. |
+
+**After a cable move or camera replacement**, check the live view and the channel's name, HomeKit pairing and detection source. A mismatch pauses person events and blocks tracking and preset recall. Use **Accept camera identity** on that channel once you confirm the assignment. Repeat for each affected channel. Acceptance updates a local baseline only. The integration stores fingerprints derived from the recorder address and camera MAC in HA options. Changing the recorder address can require accepting the cameras again. Keep backups private.
+
+**To verify person detection**, walk through the configured area and check the Person detected event timestamp. The configuration sensor checks the selected detection source and top-level rule and person target flags. It cannot establish that a schedule is active or a live event arrived. Individual zone flags are shown separately because some firmware reports zero even when the recorder generates person tags. Check the diagnostic report for detector availability.
+
+For device-specific evidence see the [Guard Live research notes](https://github.com/felixalguzman/hiseeu-nvr-research/blob/main/docs/guard-live-android.md). Tracking changes and preset recall were tested with simulated writes. Live validation used read-only queries.
+
 ### Run diagnostics and Extended Transmission (1.5)
 
 On the recorder device, press **Run diagnostics** once. Allow about a minute, longer for slow streams. Open **Diagnostic report** for per-channel attributes or read the persistent notification. The report stays in memory until the next run or reload. The check refreshes recorder health, sequentially tests decoding two advancing main-stream frames on each online channel, samples supported PoE meters roughly once per second for 65 seconds, and counts seconds missing from the five-minute recording index ending 20 seconds before the checks. It reports the detection source and HA event entity availability. Verify detection with a walk test. Offline ports can be empty. Check schedules and playback before treating an index gap as missing footage. No packet capture is started.

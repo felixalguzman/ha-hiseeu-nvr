@@ -3,11 +3,21 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 
+from .controls import Changed, Shield
 from .entity import Entity
 
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [Shield(r, None, "shield", "Alarm suppression enabled", "bell-off")]
+        + [
+            Changed(
+                r, n, "identity_changed", "Camera identity changed", "camera-switch"
+            )
+            for n in set(r.ids) | set(r.ports)
+        ]
+    )
     add(
         [
             Flag(r, None, key, label, icon)

@@ -82,6 +82,8 @@ async def run_checks(r):
                 if str(n) in r.config_entry.options.get("local_people", [])
                 else "nvr"
             )
+            row["identity_changed"] = r.data["identity"].get(n, {}).get("changed")
+            row["tracking"] = r.data["features"].get(n, {}).get("tracking")
             row["detector_ready"] = bool(state and state.state != "unavailable")
             async with r.probe_lock:
                 row["startup_s"] = await run(r.client.probe, n)

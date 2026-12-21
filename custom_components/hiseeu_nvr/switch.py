@@ -5,12 +5,19 @@ from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
 from .api import RecorderError
+from .controls import Tracking
 from .entity import Entity
 from .transmission import change_mode
 
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [
+            Tracking(r, n, "tracking", "Automatic tracking", "crosshairs-gps")
+            for n in r.ids
+        ]
+    )
     add(
         [
             Extended(r, n, "extended", "Extended transmission", "ethernet")

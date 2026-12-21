@@ -99,6 +99,8 @@ class Person(Entity, EventEntity):
 
     @property
     def available(self):
+        if self.coordinator.data.get("identity", {}).get(self.n, {}).get("changed"):
+            return False
         if not self.local:
             data = self.coordinator.data
             if (
@@ -155,6 +157,8 @@ class Person(Entity, EventEntity):
         fresh = self.cursor.update(rows, now)
         if changed:
             self.async_write_ha_state()
+        if not self.available:
+            return
         for a, b in fresh:
             self._trigger_event(
                 "person_detected",

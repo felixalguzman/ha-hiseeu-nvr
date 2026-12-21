@@ -4,6 +4,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 
+from .controls import Diagnostics
 from .entity import Entity
 
 DRIVE_STATES = {
@@ -65,6 +66,14 @@ CAMERA = [
 
 async def async_setup_entry(hass, entry, add):
     r = entry.runtime_data
+    add(
+        [
+            Diagnostics(
+                r, n, "detection_config", "Detection configuration", "account-search"
+            )
+            for n in r.ids
+        ]
+    )
     add(
         [
             Report(
